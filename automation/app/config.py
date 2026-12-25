@@ -99,7 +99,7 @@ class Settings:
             web_port=_env_int("WEB_PORT", 8095),
             novnc_port=_env_int("NOVNC_PORT", 6080),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
-            cron_expression=os.getenv("CRON_EXPRESSION", "30 20 * * 1-5").strip(),
+            cron_expression=os.getenv("CRON_EXPRESSION", "30 20 * * mon-fri").strip(),
             douyin_url=os.getenv("DOUYIN_URL", DEFAULT_DOUYIN_URL).strip(),
             douyin_keyword=os.getenv("DOUYIN_KEYWORD", "a 股").strip(),
             douyin_login_wait_seconds=_env_int("DOUYIN_LOGIN_WAIT_SECONDS", 300),

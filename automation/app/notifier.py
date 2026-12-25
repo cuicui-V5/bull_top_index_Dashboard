@@ -31,6 +31,16 @@ def _fmt_trillion(val: Any) -> str:
         return str(val)
 
 
+def _fmt_yi_to_trillion(val: Any) -> str:
+    try:
+        if val is None or val == "":
+            return "N/A"
+        f = float(val)
+        return f"{f / 1e4:.2f} 万亿"
+    except (TypeError, ValueError):
+        return str(val)
+
+
 def _fmt_int(val: Any) -> str:
     try:
         if val is None or val == "":
@@ -158,7 +168,7 @@ class QQNotifier:
             f"上证指数: {_fmt_num(summary.get('shanghai_close'))} | 沪深300: {_fmt_num(summary.get('hs300_close'))}",
             f"沪深300 PE-TTM: {_fmt_num(summary.get('hs300_pe_ttm'))}",
             f"中证全指成交额: {_fmt_trillion(summary.get('csi_turnover_amt'))}",
-            f"两融余额: {_fmt_trillion(summary.get('margin_total'))}",
+            f"两融余额: {_fmt_yi_to_trillion(summary.get('margin_total'))}",
             f"抖音综合指数: {douyin_note}",
             f"Git 推送: {summary.get('git_status', 'N/A')}",
         ]

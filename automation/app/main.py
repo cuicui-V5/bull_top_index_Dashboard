@@ -272,6 +272,7 @@ async function callApi(path, body, okMsg) {
 }
 function fmtNum(v, d=2) { return (v===null||v===undefined||Number.isNaN(Number(v))) ? '-' : Number(v).toFixed(d); }
 function fmtTr(v) { return (v===null||v===undefined||Number.isNaN(Number(v))) ? '-' : (Number(v)/1e12).toFixed(2)+' 万亿'; }
+function fmtYiTr(v) { return (v===null||v===undefined||Number.isNaN(Number(v))) ? '-' : (Number(v)/1e4).toFixed(2)+' 万亿'; }
 async function refresh() {
   try {
     const res = await fetch('/api/status', { cache: 'no-store' });
@@ -305,7 +306,7 @@ async function refresh() {
     document.getElementById('idxVal').textContent = fmtNum(m.shanghai_close, 0) + ' / ' + fmtNum(m.hs300_close, 0);
     document.getElementById('peVal').textContent = 'PE-TTM: ' + fmtNum(m.hs300_pe_ttm, 2);
     document.getElementById('amtVal').textContent = fmtTr(m.csi_turnover_amt);
-    document.getElementById('marginVal').textContent = '两融余额: ' + fmtTr(m.margin_total);
+    document.getElementById('marginVal').textContent = '两融余额: ' + fmtYiTr(m.margin_total);
     document.getElementById('dyVal').textContent = m.douyin_search ? Number(m.douyin_search).toLocaleString() : '-';
     document.getElementById('dyDate').textContent = '最新日期: ' + (m.douyin_latest_date || '-');
     const qrBox = document.getElementById('qrBox');
