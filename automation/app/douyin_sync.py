@@ -186,19 +186,19 @@ class DouyinScraper:
 
     def _capture_qr(self, page) -> None:
         self.settings.state_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.settings.qr_image_path.with_suffix(".png.tmp")
+        tmp_path = self.settings.qr_image_path.with_name("qr.tmp.png")
         saved = False
         try:
             article = page.locator("article").first
             if article.count() > 0 and article.is_visible(timeout=1000):
                 box = article.bounding_box()
                 if box and box["width"] > 150 and box["height"] > 150:
-                    article.screenshot(path=str(tmp_path))
+                    article.screenshot(path=str(tmp_path), type="png")
                     saved = True
         except Exception:
             pass
         if not saved:
-            page.screenshot(path=str(tmp_path), full_page=False)
+            page.screenshot(path=str(tmp_path), type="png", full_page=False)
         os.replace(tmp_path, self.settings.qr_image_path)
 
     def _clear_qr(self) -> None:
@@ -296,7 +296,7 @@ class DouyinScraper:
 
         self.settings.state_dir.mkdir(parents=True, exist_ok=True)
         try:
-            page.screenshot(path=str(self.settings.last_scrape_path), full_page=False)
+            page.screenshot(path=str(self.settings.last_scrape_path), type="png", full_page=False)
         except Exception:
             pass
 
