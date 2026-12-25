@@ -60,3 +60,9 @@ typings/
 
 # dotenv environment variables file
 .env
+
+# automation service runtime files
+automation/.env
+automation/data/
+__pycache__/
+.pytest_cache/

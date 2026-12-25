@@ -1,0 +1,27 @@
+services:
+  bull-top-updater:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bull-top-updater:latest
+    container_name: bull-top-updater
+    restart: unless-stopped
+    shm_size: "1gb"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${WEB_PORT:-8095}:${WEB_PORT:-8095}"
+      - "${NOVNC_PORT:-6080}:${NOVNC_PORT:-6080}"
+    env_file:
+      - .env
+    volumes:
+      - "${HOST_REPO_DIR:-..}:/workspace/repo"
+      - "${HOST_DATA_DIR:-~/bull-top-data}/browser-profile:/data/browser-profile"
+      - "${HOST_DATA_DIR:-~/bull-top-data}/state:/data/state"
+      - "${HOME}/.ssh:/ssh_mount:ro"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8095/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
