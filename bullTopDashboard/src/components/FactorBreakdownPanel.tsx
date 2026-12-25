@@ -52,13 +52,51 @@ export default function FactorBreakdownPanel({
                 <div className="flex items-center gap-2">
                     <Cpu className="w-4 h-4 text-teal-500" />
                     <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                        多因子归因拆解（9 项子因子 Z-Score）
+                        双层多因子归因拆解（慢变量水位 × 快变量拥挤）
                     </h2>
                 </div>
                 <span className="text-[11px] font-mono text-slate-400">
                     基准日 {latestData.dateStr} · 区间 [-3σ, +3σ]
                 </span>
             </div>
+
+            {/* Dual-Layer Regime & Gate Summary */}
+            <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <div className="px-3 py-2 rounded-xl bg-purple-50/70 dark:bg-purple-500/10 border border-purple-200/70 dark:border-purple-500/25 flex items-center justify-between gap-2">
+                    <span className="text-slate-600 dark:text-slate-300">大周期水位 (Macro)</span>
+                    <span className="font-mono tabular-nums font-bold text-purple-700 dark:text-purple-300">
+                        {latestData.macro_score !== null ? `${latestData.macro_score.toFixed(1)} 分` : "—"}
+                    </span>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 flex items-center justify-between gap-2">
+                    <span className="text-slate-600 dark:text-slate-300">短期拥挤 (Micro)</span>
+                    <span className="font-mono tabular-nums font-bold text-rose-700 dark:text-rose-300">
+                        {latestData.micro_z !== null
+                            ? `${latestData.micro_z >= 0 ? "+" : ""}${latestData.micro_z.toFixed(2)}σ`
+                            : "—"}
+                    </span>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-200/70 dark:border-sky-500/25 flex items-center justify-between gap-2">
+                    <span className="text-slate-600 dark:text-slate-300">方向门控 (Gate)</span>
+                    <span className="font-mono tabular-nums font-bold text-sky-700 dark:text-sky-300">
+                        {latestData.dir_gate !== null ? `${(latestData.dir_gate * 100).toFixed(0)}%` : "—"}
+                        {latestData.dir_gate === 0
+                            ? " · 下跌拦截"
+                            : latestData.dir_gate === 1
+                              ? " · 上行放行"
+                              : " · 过渡"}
+                    </span>
+                </div>
+            </div>
+
+            {latestData.macro_score !== null &&
+                latestData.macro_score < 60 &&
+                latestData.micro_z !== null &&
+                latestData.micro_z > 0.8 && (
+                    <div className="mb-4 px-3.5 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25 text-xs text-amber-800 dark:text-amber-200">
+                        当前大周期水位偏低（{latestData.macro_score.toFixed(1)} 分），短期脉冲已门控衰减，避免底部反弹误报逃顶。
+                    </div>
+                )}
 
             {topDrivers.length > 0 && (
                 <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

@@ -20,6 +20,10 @@ const SAMPLE_COLUMNS = [
     "hs300_turnover_rate",
     "margin_total",
     "douyin_search",
+    "macro_score",
+    "micro_z",
+    "dir_gate",
+    "erp_pct",
     "escape_index_0_100",
     "escape_signal",
     "escape_level",
@@ -31,6 +35,9 @@ function makePoint(overrides: Partial<MarketDataPoint> & { dateStr: string }): M
         timestamp: Date.UTC(y, m - 1, d),
         hs300_close: 3500,
         hs300_pe_ttm: 12.5,
+        hs300_pe_median: 18.0,
+        cn10y_yield: 1.55,
+        erp_pct: 6.45,
         hs300_ret: 0.01,
         hs300_turnover_log: 26,
         hs300_amplitude: 1.5,
@@ -40,10 +47,12 @@ function makePoint(overrides: Partial<MarketDataPoint> & { dateStr: string }): M
         csi_turnover_log: 27,
         csi_turnover_amt: 1_000_000_000_000,
         csi_amplitude: 1.4,
+        csi_turnover_rate: 1.2,
         shanghai_close: 3200,
         shanghai_ret: 0.01,
         shanghai_amplitude: 1.2,
         margin_total: 15000,
+        margin_buy_ratio: 9.8,
         douyin_search: 80000,
         turnover_heat_z: 0.2,
         turnover_rate_heat_z: 0.1,
@@ -52,6 +61,11 @@ function makePoint(overrides: Partial<MarketDataPoint> & { dateStr: string }): M
         margin_heat_z: 0.5,
         search_heat_z: 0.4,
         pe_valuation_z: -0.2,
+        erp_risk_z: -0.3,
+        macro_turnover_z: 0.1,
+        macro_score: 52.0,
+        micro_z: 0.25,
+        dir_gate: 1.0,
         ma_spread: 0.05,
         ma_spread_z: 0.8,
         up_ratio: 0.55,
@@ -71,8 +85,8 @@ describe("parseColumnarData", () => {
             status: "success",
             columns: SAMPLE_COLUMNS,
             data: [
-                ["2025-09-10", "4445.36", "3812.22", "1952282290308", "1.17", "0.62", "23197", "123549", "76.27", "1", "强警戒"],
-                ["2025-09-08", "NaN", "", null, "0.9", "0.5", "", "NaN", "60.5", "0", "警惕"],
+                ["2025-09-10", "4445.36", "3812.22", "1952282290308", "1.17", "0.62", "23197", "123549", "72.4", "1.15", "1.0", "5.12", "76.27", "1", "强警戒"],
+                ["2025-09-08", "NaN", "", null, "0.9", "0.5", "", "NaN", "", "NaN", "0.0", "", "60.5", "0", "警惕"],
             ],
         };
 
@@ -84,9 +98,17 @@ describe("parseColumnarData", () => {
         expect(parsed[0].csi_turnover_amt).toBeNull();
         expect(parsed[0].margin_total).toBeNull();
         expect(parsed[0].douyin_search).toBeNull();
+        expect(parsed[0].macro_score).toBeNull();
+        expect(parsed[0].micro_z).toBeNull();
+        expect(parsed[0].dir_gate).toBe(0);
+        expect(parsed[0].erp_pct).toBeNull();
         expect(parsed[0].escape_signal).toBe(false);
 
         expect(parsed[1].dateStr).toBe("2025-09-10");
+        expect(parsed[1].macro_score).toBe(72.4);
+        expect(parsed[1].micro_z).toBe(1.15);
+        expect(parsed[1].dir_gate).toBe(1.0);
+        expect(parsed[1].erp_pct).toBe(5.12);
         expect(parsed[1].escape_index_0_100).toBe(76.27);
         expect(parsed[1].escape_signal).toBe(true);
         expect(parsed[1].escape_level).toBe("强警戒");
@@ -96,7 +118,7 @@ describe("parseColumnarData", () => {
         const raw: RawColumnarResponse = {
             status: "success",
             columns: SAMPLE_COLUMNS,
-            data: [["2025-01-01", "4000", "3300", "100", "1", "0.5", "10000", "50000", "50", "0", "相对安全"]],
+            data: [["2025-01-01", "4000", "3300", "100", "1", "0.5", "10000", "50000", "55", "0.2", "0.45", "6.1", "50", "0", "相对安全"]],
         };
         const [pt] = parseColumnarData(raw);
         expect(pt.timestamp).toBe(Date.UTC(2025, 0, 1));

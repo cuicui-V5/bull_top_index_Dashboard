@@ -215,3 +215,49 @@ def test_qq_notifier_login_required_sends_media_base64(tmp_path: Path):
     assert "media_url" not in captured[0]
 
 
+def test_robust_rolling_z_returns_nan_when_mad_zero():
+    import numpy as np
+    import pandas as pd
+
+    server_dir = REPO_ROOT / "bullTopServer"
+    if str(server_dir) not in sys.path:
+        sys.path.insert(0, str(server_dir))
+    import complete_bull_top_escape_calculator as calc
+
+    const_series = pd.Series([100.0] * 100)
+    z = calc.robust_rolling_z(const_series, window=60)
+    assert z.isna().all()
+    assert not np.isinf(z.fillna(0.0)).any()
+
+
+def test_v2_escape_index_historical_regression_baselines():
+    import pandas as pd
+
+    csv_path = REPO_ROOT / "bullTopServer" / "data" / "逃顶指数.csv"
+    df = pd.read_csv(csv_path, encoding="utf-8-sig")
+
+    # Required V2 columns present
+    for col in ("macro_score", "micro_z", "dir_gate", "erp_pct", "erp_risk_z", "macro_turnover_z"):
+        assert col in df.columns
+
+    # Global calibration bands
+    pct_75 = (df["escape_index_0_100"] >= 75).mean() * 100
+    pct_85 = (df["escape_index_0_100"] >= 85).mean() * 100
+    assert 5.0 <= pct_75 <= 11.0, f">=75 pct out of range: {pct_75:.2f}%"
+    assert 1.5 <= pct_85 <= 4.0, f">=85 pct out of range: {pct_85:.2f}%"
+
+    def window_max(start: str, end: str) -> float:
+        sub = df[(df["日期"] >= start) & (df["日期"] <= end)]
+        assert not sub.empty
+        return float(sub["escape_index_0_100"].max())
+
+    # 2015 leverage peak & 2021 core-asset peak properly caught
+    assert window_max("2015-04-15", "2015-07-15") >= 85.0
+    assert window_max("2021-01-01", "2021-03-15") >= 80.0
+    # 2024 9.24 bottom reversal not falsely flagged as top
+    assert window_max("2024-09-20", "2024-10-25") < 65.0
+    # 2024 Jan-Feb panic crash gated down
+    assert window_max("2024-01-15", "2024-02-20") < 40.0
+
+
+

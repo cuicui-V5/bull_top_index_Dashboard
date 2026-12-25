@@ -12,6 +12,9 @@ export interface MarketDataPoint {
     timestamp: number;
     hs300_close: number | null;
     hs300_pe_ttm: number | null;
+    hs300_pe_median: number | null;
+    cn10y_yield: number | null;
+    erp_pct: number | null;
     hs300_ret: number | null;
     hs300_turnover_log: number | null;
     hs300_amplitude: number | null;
@@ -21,10 +24,12 @@ export interface MarketDataPoint {
     csi_turnover_log: number | null;
     csi_turnover_amt: number | null;
     csi_amplitude: number | null;
+    csi_turnover_rate: number | null;
     shanghai_close: number | null;
     shanghai_ret: number | null;
     shanghai_amplitude: number | null;
     margin_total: number | null;
+    margin_buy_ratio: number | null;
     douyin_search: number | null;
     // Sub-factor Z-scores
     turnover_heat_z: number | null;
@@ -34,6 +39,11 @@ export interface MarketDataPoint {
     margin_heat_z: number | null;
     search_heat_z: number | null;
     pe_valuation_z: number | null;
+    erp_risk_z: number | null;
+    macro_turnover_z: number | null;
+    macro_score: number | null;
+    micro_z: number | null;
+    dir_gate: number | null;
     ma_spread: number | null;
     ma_spread_z: number | null;
     up_ratio: number | null;

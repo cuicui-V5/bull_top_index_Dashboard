@@ -96,17 +96,24 @@ export default function AboutDialog({
 
             <div className="p-6 overflow-y-auto space-y-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 <p>
-                    本终端通过量化采集 A 股历史行情、成交流动性、融资杠杆、估值分位与社交媒体热度，对各子因子进行稳健
-                    Z-Score 标准化并经 Logistic 函数映射到{" "}
+                    本终端采用 <strong>V2 双层逃顶架构</strong>，将“慢变量大周期水位（60%）”与“快变量短期交易拥挤（40%）”解耦：慢层采用 5 年（1250 交易日）滚动分位且不做短期去趋势，结合{" "}
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                        PE / ERP / 融资杠杆(T+1) / 换手水位
+                    </span>{" "}
+                    锚定泡沫资格；快层经趋势方向门控防止暴跌放量误报，两融与抖音数据严格执行{" "}
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                        T+1 滞后
+                    </span>{" "}
+                    杜绝未来函数，最终经校准 Logistic 映射与 4 日 EMA 平滑输出{" "}
                     <span className="font-mono font-semibold text-slate-900 dark:text-white">
                         0–100
                     </span>{" "}
-                    区间，辅助识别市场过热与潜在顶部风险。
+                    区间。
                 </p>
 
                 <div>
                     <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-2.5">
-                        四大维度与子因子模型
+                        V2 双层多因子模型权重
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {FACTOR_DIMENSIONS.map(dim => (
