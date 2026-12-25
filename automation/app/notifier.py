@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import base64
 import logging
-import time
 from typing import Any, Optional
 
 import httpx
@@ -82,6 +82,7 @@ class QQNotifier:
         content: str,
         level: str = "info",
         media_url: Optional[str] = None,
+        media_base64: Optional[str] = None,
     ) -> dict[str, Any]:
         if not self.settings.qq_push_url or not self.settings.qq_push_token:
             logger.warning("未配置 QQ_PUSH_URL 或 QQ_PUSH_TOKEN，跳过推送")
@@ -92,14 +93,18 @@ class QQNotifier:
             "title": title,
             "content": content,
         }
+        clean_b64 = (media_base64 or "").strip()
         clean_media = (media_url or "").strip()
-        if clean_media.startswith(("http://", "https://")):
+        if clean_b64:
+            payload["media_base64"] = clean_b64
+        elif clean_media.startswith(("http://", "https://")):
             payload["media_url"] = clean_media
 
         try:
             resp = self._post(payload)
-            if resp.status_code == 502 and "media_url" in payload:
+            if resp.status_code == 502 and ("media_base64" in payload or "media_url" in payload):
                 logger.warning("带图片推送返回 502，尝试降级为纯文本重发: %s", resp.text[:200])
+                payload.pop("media_base64", None)
                 payload.pop("media_url", None)
                 resp = self._post(payload)
 
@@ -122,8 +127,21 @@ class QQNotifier:
             return {"success": False, "detail": str(exc)}
 
     def notify_login_required(self, wait_seconds: int) -> dict[str, Any]:
+        media_base64 = None
         media_url = None
-        if self.settings.public_base_url:
+        qr_path = self.settings.qr_image_path
+        if qr_path.exists():
+            try:
+                raw_bytes = qr_path.read_bytes()
+                if raw_bytes:
+                    encoded = base64.b64encode(raw_bytes).decode("ascii")
+                    media_base64 = f"data:image/png;base64,{encoded}"
+            except OSError as exc:
+                logger.warning("读取本地二维码失败，尝试回退 media_url: %s", exc)
+
+        if not media_base64 and self.settings.public_base_url:
+            import time
+
             media_url = f"{self.settings.public_base_url}/qr.png?t={int(time.time())}"
 
         wait_hint = (
@@ -131,10 +149,16 @@ class QQNotifier:
             if wait_seconds > 0
             else "本次跳过等待，A股行情仍正常更新；你可随时打开控制台扫码补录。"
         )
+        qr_hint = (
+            "可直接用抖音 APP 扫描下方二维码登录："
+            if media_base64
+            else "请打开控制台查看二维码："
+        )
         content = "\n".join(
             [
                 "抖音创作者中心登录态已失效，请重新扫码。",
-                f"控制台（查看二维码）: {self.settings.console_url}",
+                qr_hint,
+                f"控制台: {self.settings.console_url}",
                 f"noVNC 远程浏览器: {self.settings.novnc_url}",
                 wait_hint,
             ]
@@ -144,6 +168,7 @@ class QQNotifier:
             content=content,
             level="warning",
             media_url=media_url,
+            media_base64=media_base64,
         )
 
     def notify_login_restored(self) -> dict[str, Any]:

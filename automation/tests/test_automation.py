@@ -187,3 +187,31 @@ def test_dashboard_html_script_has_escaped_newlines():
     assert "join('\n')" not in script
     assert "function refresh()" in script
 
+
+def test_qq_notifier_login_required_sends_media_base64(tmp_path: Path):
+    import base64
+
+    settings = _make_settings(tmp_path)
+    settings.state_dir.mkdir(parents=True, exist_ok=True)
+    fake_png = b"\x89PNG\r\n\x1a\nfake-qr-bytes"
+    settings.qr_image_path.write_bytes(fake_png)
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"success": True, "media_sent": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    notifier = QQNotifier(settings, client=client)
+    res = notifier.notify_login_required(wait_seconds=300)
+
+    assert res["success"] is True
+    assert res["media_sent"] is True
+    assert len(captured) == 1
+    b64_val = captured[0]["media_base64"]
+    assert b64_val.startswith("data:image/png;base64,")
+    assert base64.b64decode(b64_val.split(",", 1)[1]) == fake_png
+    assert "media_url" not in captured[0]
+
+
