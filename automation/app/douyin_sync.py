@@ -301,20 +301,25 @@ class DouyinScraper:
             time.sleep(1.0)
         return "unknown"
 
-    def _dismiss_popups(self, page) -> None:
-        """关闭升级公告/新手引导等可能遮挡图表的弹窗。"""
-        for label in ("确认", "知道了", "跳过", "我知道了"):
-            try:
-                btn = page.get_by_role("button", name=label)
-                if btn.count() > 0 and btn.first.is_visible(timeout=500):
-                    self.log_fn(f"检测到弹窗，自动点击「{label}」关闭")
-                    btn.first.click(timeout=3000)
-                    time.sleep(0.6)
-            except Exception:
-                pass
+    def _dismiss_popups(self, page, rounds: int = 2, wait_between: float = 1.5) -> None:
+        """关闭升级公告/新手引导等可能遮挡图表的弹窗（支持延迟弹窗二次复查）。"""
+        for r in range(max(1, rounds)):
+            clicked = False
+            for label in ("确认", "知道了", "跳过", "我知道了"):
+                try:
+                    btn = page.get_by_role("button", name=label)
+                    if btn.count() > 0 and btn.first.is_visible(timeout=500):
+                        self.log_fn(f"检测到弹窗，自动点击「{label}」关闭")
+                        btn.first.click(timeout=3000)
+                        clicked = True
+                        time.sleep(0.6)
+                except Exception:
+                    pass
+            if not clicked and r < rounds - 1:
+                time.sleep(wait_between)
 
     def _extract_composite_series(self, page) -> dict[str, int]:
-        self._dismiss_popups(page)
+        self._dismiss_popups(page, rounds=2, wait_between=1.5)
         heading = page.get_by_text("关键词综合指数", exact=True).first
         if heading.count() == 0:
             heading = page.get_by_text("关键词综合指数").first
@@ -387,7 +392,8 @@ class DouyinScraper:
 
         data = sweep(0.50, 120)
         if len(data) < 20:
-            self.log_fn(f"首次扫描仅获取 {len(data)} 条抖音数据，加密重试...")
+            self.log_fn(f"首次扫描仅获取 {len(data)} 条抖音数据，复查弹窗并加密重试...")
+            self._dismiss_popups(page, rounds=1)
             data.update(sweep(0.42, 200))
 
         self.settings.state_dir.mkdir(parents=True, exist_ok=True)
