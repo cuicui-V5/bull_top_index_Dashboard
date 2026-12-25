@@ -211,21 +211,77 @@ class DouyinScraper:
         markers = ("扫码登录", "验证码登录", "密码登录", "如何扫码")
         return any(m in body_text for m in markers)
 
-    def _capture_qr(self, page) -> None:
+    def _wait_for_qr_ready(self, page, timeout_s: int = 12) -> None:
+        """等待登录卡片中的二维码图片或 canvas 真正渲染完成。"""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                ready = page.evaluate(
+                    """() => {
+                        const root = document.querySelector('article') || document.body;
+                        const imgs = Array.from(root.querySelectorAll('img'));
+                        for (const img of imgs) {
+                            const r = img.getBoundingClientRect();
+                            if (r.width >= 120 && r.height >= 120 && img.complete && img.naturalWidth >= 100) {
+                                return true;
+                            }
+                        }
+                        const canvases = Array.from(root.querySelectorAll('canvas'));
+                        for (const c of canvases) {
+                            const r = c.getBoundingClientRect();
+                            if (r.width >= 120 && r.height >= 120) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    }"""
+                )
+                if ready:
+                    time.sleep(1.0)
+                    return
+            except Exception:
+                pass
+            time.sleep(0.5)
+
+    def _capture_qr(self, page, ensure_rendered: bool = False) -> None:
         self.settings.state_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = self.settings.qr_image_path.with_name("qr.tmp.png")
-        saved = False
-        try:
-            article = page.locator("article").first
-            if article.count() > 0 and article.is_visible(timeout=1000):
-                box = article.bounding_box()
-                if box and box["width"] > 150 and box["height"] > 150:
-                    article.screenshot(path=str(tmp_path), type="png")
-                    saved = True
-        except Exception:
-            pass
-        if not saved:
-            page.screenshot(path=str(tmp_path), type="png", full_page=False)
+        if ensure_rendered:
+            self._wait_for_qr_ready(page, timeout_s=12)
+
+        attempts = 3 if ensure_rendered else 1
+        for attempt in range(attempts):
+            saved = False
+            cropped_left = False
+            try:
+                article = page.locator("article").first
+                if article.count() > 0 and article.is_visible(timeout=1000):
+                    box = article.bounding_box()
+                    if box and box["width"] > 500 and box["height"] > 150:
+                        clip = {
+                            "x": box["x"],
+                            "y": box["y"],
+                            "width": box["width"] * 0.495,
+                            "height": box["height"],
+                        }
+                        page.screenshot(path=str(tmp_path), type="png", clip=clip)
+                        saved = True
+                        cropped_left = True
+                    elif box and box["width"] > 150 and box["height"] > 150:
+                        article.screenshot(path=str(tmp_path), type="png")
+                        saved = True
+            except Exception:
+                pass
+            if not saved:
+                page.screenshot(path=str(tmp_path), type="png", full_page=False)
+
+            size = tmp_path.stat().st_size if tmp_path.exists() else 0
+            # 真实二维码高熵点阵图片通常 > 20KB，未加载完成的白框约 8–12KB
+            if not ensure_rendered or not cropped_left or size >= 18000 or attempt == attempts - 1:
+                break
+            self.log_fn(f"二维码图片偏小（{size} 字节），可能尚未渲染完成，2 秒后重截...")
+            time.sleep(2.0)
+
         os.replace(tmp_path, self.settings.qr_image_path)
 
     def _clear_qr(self) -> None:
@@ -381,9 +437,8 @@ class DouyinScraper:
 
                     state = self._wait_for_page_state(page, timeout_s=20)
                     if state != "logged_in":
-                        self.log_fn("检测到抖音需要扫码登录，正在截取登录二维码...")
-                        time.sleep(1.5)
-                        self._capture_qr(page)
+                        self.log_fn("检测到抖音需要扫码登录，正在等待二维码渲染并截取...")
+                        self._capture_qr(page, ensure_rendered=True)
                         self._emit_state(
                             douyin_login_required=True,
                             qr_updated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
