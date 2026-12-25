@@ -174,3 +174,16 @@ def test_qq_notifier_skips_when_token_missing(tmp_path: Path):
     res = notifier.send(title="t", content="c")
     assert res["success"] is False
     assert res["skipped"] is True
+
+
+def test_dashboard_html_script_has_escaped_newlines():
+    import re
+    from app.main import DASHBOARD_HTML
+
+    match = re.search(r"<script>([\s\S]*?)</script>", DASHBOARD_HTML)
+    assert match is not None
+    script = match.group(1)
+    assert r"join('\n')" in script
+    assert "join('\n')" not in script
+    assert "function refresh()" in script
+

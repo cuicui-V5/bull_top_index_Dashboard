@@ -172,9 +172,36 @@ class DouyinScraper:
             body_text = page.locator("body").inner_text(timeout=3000)
         except Exception:
             return False
+        if self._is_login_wall(page):
+            return False
         if "关键词综合指数" in body_text:
             return True
-        return False
+        cur_url = (page.url or "").lower()
+        if any(
+            seg in cur_url
+            for seg in ("/creator-micro/home", "/creator-micro/content", "/creator-micro/data")
+        ):
+            return True
+        creator_markers = ("作品发布", "内容管理", "数据中心", "创作服务", "粉丝指数")
+        return sum(1 for m in creator_markers if m in body_text) >= 2
+
+    def _has_analysis_chart(self, page) -> bool:
+        try:
+            return "关键词综合指数" in page.locator("body").inner_text(timeout=3000)
+        except Exception:
+            return False
+
+    def _ensure_analysis_page(self, page, timeout_s: int = 20) -> bool:
+        if self._has_analysis_chart(page):
+            return True
+        self.log_fn("已登录创作者中心，正在跳转至算术指数分析页...")
+        page.goto(self.settings.douyin_url, wait_until="domcontentloaded", timeout=30000)
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self._has_analysis_chart(page):
+                return True
+            time.sleep(1.0)
+        return self._has_analysis_chart(page)
 
     def _is_login_wall(self, page) -> bool:
         try:
@@ -389,19 +416,17 @@ class DouyinScraper:
                         self.log_fn("检测到抖音登录成功！")
                         self.notifier.notify_login_restored()
 
-                        if "arithmetic-index/analysis" not in page.url:
-                            page.goto(
-                                self.settings.douyin_url,
-                                wait_until="domcontentloaded",
-                                timeout=30000,
-                            )
-                            self._wait_for_page_state(page, timeout_s=20)
-
                     self._clear_qr()
                     self._emit_state(douyin_login_required=False, qr_updated_at=None)
 
                     if login_only:
                         return DouyinSyncResult(status="ok", message="抖音登录已确认有效")
+
+                    if not self._ensure_analysis_page(page, timeout_s=25):
+                        return DouyinSyncResult(
+                            status="error",
+                            message="已登录创作者中心，但未能打开算术指数分析页",
+                        )
 
                     time.sleep(2.5)
                     self.log_fn("正在扫描「关键词综合指数」图表数据...")
