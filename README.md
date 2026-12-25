@@ -1,344 +1,132 @@
-# A股牛市逃顶指数系统 - 开发文档
+# A股牛市逃顶指数系统（Bull Top Index Dashboard）
 
-## 项目概述
-
-本项目是一个完整的A股市场逃顶指数分析系统，包含数据获取、指数计算、后端服务和前端展示四个核心模块。系统通过多维度市场数据合成逃顶指数（0-100），帮助投资者识别市场过热信号。
-
-### 系统架构
-
-```
-stock_data/
-├── bullTopDashboard/          # 前端仪表盘 (React + Vite)
-├── bullTopServer/            # 后端API服务 (Node.js + Express)
-├── bulltop_escape_calc/      # 数据计算模块 (Python + Pandas)
-└── README.md
-```
-
-## 核心功能
-
-1. **数据自动获取**：从akshare API获取沪深300、上证指数、融资融券等市场数据
-2. **多维度分析**：情绪、交易、趋势、估值四个维度的因子分析
-3. **逃顶指数计算**：基于权重分配合成0-100的逃顶指数
-4. **实时仪表盘**：Web端实时展示逃顶指数和市场数据
-5. **风险预警**：根据指数阈值提供风险等级和投资建议
-
-## 模块详解
-
-### 1. 数据计算模块 (bulltop_escape_calc)
-
-#### 技术栈
-- Python 3.7+
-- Pandas, NumPy
-- akshare (数据源)
-- 命令行工具
-
-#### 核心文件
-- `complete_bull_top_escape_calculator.py` - 主计算程序
-- `bull_top_escape_index - v2.py` - 计算引擎
-- `get_market_data.py` - 数据获取工具
-
-#### 数据源
-- **沪深300指数**：市场基准指数
-- **上证指数**：A股主要指数
-- **中证全指**：全市场指数
-- **融资融券数据**：市场杠杆指标
-- **市盈率数据**：估值指标
-- **抖音搜索指数**：市场情绪指标（需手动提供）
-
-#### 计算逻辑
-
-```python
-# 四大维度权重分配
-情绪与舆情 (25%):
-    - 抖音搜索热度: 12.5%
-    - 融资融券热度: 12.5%
-
-交易与流动性 (25%):
-    - 成交额热度: 12.5%
-    - 换手率热度: 12.5%
-    - 振幅热度: 10%
-
-价格趋势与动能 (30%):
-    - 价格加速度: 10%
-    - 均线偏离度: 10%
-    - 上涨比例: 10%
-
-估值 (20%):
-    - 市盈率估值: 20%
-```
-
-#### 使用方法
-
-```bash
-# 完整运行（推荐）
-python complete_bull_top_escape_calculator.py
-
-# 使用现有数据
-python complete_bull_top_escape_calculator.py --skip-fetch
-
-# 强制重新获取数据
-python complete_bull_top_escape_calculator.py --force-refresh
-
-# 自定义输出文件
-python complete_bull_top_escape_calculator.py --out "我的逃顶指数.csv"
-
-# 调整信号阈值
-python complete_bull_top_escape_calculator.py --signal 80
-```
-
-#### 输出文件
-生成的`逃顶指数.csv`包含：
-- 基础数据：日期、各指数收盘价、市盈率
-- 技术指标：各项Z分数指标
-- 逃顶指数：0-100指数值、信号、风险等级
-
-### 2. 后端服务模块 (bullTopServer)
-
-#### 技术栈
-- Node.js + Express
-- CSV数据服务
-- HTTPS支持
-- CORS跨域
-
-#### 核心文件
-- `serverHttps.js` - HTTPS服务器
-- `package.json` - 依赖配置
-- `逃顶指数.csv` - 数据文件
-
-#### 功能特性
-- **HTTPS服务**：生产级安全连接
-- **数据缓存**：内存缓存提升性能
-- **CORS支持**：跨域访问
-- **错误处理**：完善的异常处理机制
-
-#### API接口
-```javascript
-GET /api/data
-Response:
-{
-    "status": "success",
-    "data": [...],  // 逃顶指数数据
-    "count": 1000   // 数据条数
-}
-```
-
-#### 部署说明
-1. 安装依赖：`npm install`
-2. 确保SSL证书配置正确
-3. 确保逃顶指数.csv文件存在
-4. 启动服务：`node serverHttps.js`
-5. 服务端口：3001
-
-### 3. 前端仪表盘 (bullTopDashboard)
-
-#### 技术栈
-- React 18
-- Vite构建工具
-- Recharts图表库
-- TailwindCSS样式
-- Lucide React图标
-
-#### 核心文件
-- `src/components/EscapeIndexDashboard.jsx` - 主仪表盘组件
-- `src/components/StatisticsPanel.jsx` - 统计面板
-- `src/components/MarketSentimentPanel.jsx` - 市场情绪面板
-- `src/components/SettingsPanel.jsx` - 设置面板
-- `src/components/OverlaySelector.jsx` - 叠加选择器
-
-#### 功能特性
-- **实时图表**：逃顶指数趋势图
-- **多指标叠加**：支持上证指数、换手率等指标叠加显示
-- **时间范围选择**：支持自定义时间范围和快速选择
-- **数据聚合**：支持日/周/月/年视图
-- **风险预警**：实时风险等级和投资建议
-- **数据导出**：CSV格式数据导出
-- **响应式设计**：适配桌面和移动设备
-
-#### 组件架构
-```
-App
-└── EscapeIndexDashboard
-    ├── AboutModal (关于弹窗)
-    ├── StatisticsPanel (统计面板)
-    ├── MarketSentimentPanel (市场情绪面板)
-    ├── SettingsPanel (设置面板)
-    └── OverlaySelector (叠加选择器)
-```
-
-#### 数据处理
-- **数据降采样**：大量数据点自动降采样到800个点
-- **数据聚合**：支持按周/月/年聚合
-- **数据缓存**：内存缓存提升性能
-- **错误处理**：网络错误和数据异常处理
-
-#### 开发和部署
-```bash
-# 开发环境
-npm install
-npm run dev
-
-# 生产构建
-npm run build
-npm run preview
-```
-
-## 数据流程
-
-### 1. 数据获取流程
-```
-akshare API → Python计算模块 → CSV文件
-```
-
-### 2. 数据服务流程
-```
-CSV文件 → Node.js后端 → REST API
-```
-
-### 3. 前端展示流程
-```
-REST API → React前端 → 用户界面
-```
-
-## 部署指南
-
-### 1. 环境要求
-- Python 3.7+ (数据计算)
-- Node.js 16+ (后端服务)
-- npm/yarn (前端构建)
-
-### 2. 数据计算部署
-```bash
-cd bulltop_escape_calc
-pip install pandas numpy akshare
-python complete_bull_top_escape_calculator.py
-```
-
-### 3. 后端服务部署
-```bash
-cd bullTopServer
-npm install
-# 配置SSL证书路径
-node serverHttps.js
-```
-
-### 4. 前端部署
-```bash
-cd bullTopDashboard
-npm install
-npm run build
-# 将dist目录部署到Web服务器
-```
-
-## 配置说明
-
-### 1. 数据计算配置
-- 信号阈值：默认75，可通过`--signal`参数调整
-- 输出文件：默认"逃顶指数.csv"
-- 数据源：支持强制刷新和跳过获取
-
-### 2. 后端服务配置
-- 端口：3001
-- SSL证书：需要配置private.key和cert.crt
-- 数据文件：逃顶指数.csv
-
-### 3. 前端配置
-- API地址：https://chuanjiabao.cuijunyu.win:3001
-- 开发端口：3001
-- 图表点数限制：默认800点
-
-## 维护和监控
-
-### 1. 数据更新
-- 建议每日运行数据计算脚本
-- 监控数据获取成功率
-- 定期检查数据完整性
-
-### 2. 服务监控
-- 监控API服务状态
-- 检查HTTPS证书有效期
-- 监控服务器资源使用情况
-
-### 3. 性能优化
-- 数据缓存机制
-- 图表渲染优化
-- 网络请求优化
-
-## 故障排除
-
-### 1. 数据获取失败
-- 检查网络连接
-- 验证akshare API可用性
-- 检查API调用频率限制
-
-### 2. 后端服务问题
-- 检查SSL证书配置
-- 验证CSV文件存在性
-- 检查端口占用情况
-
-### 3. 前端显示问题
-- 检查API连接
-- 验证CORS配置
-- 检查浏览器控制台错误
-
-## 开发规范
-
-### 1. 代码风格
-- Python：遵循PEP 8规范
-- JavaScript：使用ES6+语法
-- CSS：使用TailwindCSS类名
-
-### 2. 文档规范
-- 代码注释使用中文
-- 函数和组件添加文档字符串
-- 更新README和开发文档
-
-### 3. 版本控制
-- 使用Git进行版本管理
-- 提交信息使用中文
-- 定期创建版本标签
-
-## 安全考虑
-
-### 1. 数据安全
-- 敏感数据不存储在客户端
-- 使用HTTPS传输数据
-- 定期备份重要数据
-
-### 2. 系统安全
-- 及时更新依赖包
-- 监控系统日志
-- 限制API访问频率
-
-### 3. 网络安全
-- 配置适当的CORS策略
-- 使用SSL证书
-- 监控异常访问
-
-## 扩展开发
-
-### 1. 新增数据源
-- 在Python模块中添加数据获取函数
-- 更新数据合并逻辑
-- 调整权重分配
-
-### 2. 新增指标
-- 在前端添加新的图表组件
-- 更新数据处理逻辑
-- 添加配置选项
-
-### 3. 功能增强
-- 添加用户认证
-- 增加数据导出格式
-- 优化移动端体验
-
-## 联系和支持
-
-如有技术问题或建议，请：
-1. 检查本文档的故障排除部分
-2. 查看各模块的README文件
-3. 检查代码注释和日志信息
-4. 联系开发团队获取技术支持
+一个面向 A 股**跨周期大级别顶部风险识别**的量化监控与自动化更新系统。采用 **V2 双层逃顶指数模型**（慢变量大周期水位 × 快变量短期拥挤 + 趋势方向门控 + 防未来函数），结合 Docker 化全自动数据管道（含抖音指数扫码同步与 QQ 推送）和 React + TypeScript + ECharts 5 专业金融终端看板，经 Git 推送自动部署至 Vercel。
 
 ---
 
-*本文档最后更新时间：2024年*
+## 在线入口
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| **生产看板（Vercel）** | `https://bull-top-index.cuijunyu.win` | 公网主域名，自动跟随 `master` 构建发布 |
+| **Vercel 默认域名** | `https://bull-top-index-dashboard.vercel.app` | Vercel 备用访问地址 |
+| **局域网自动化控制台** | `http://192.168.2.250:8095` | 查看调度状态、最新指标、待扫码二维码、日志与手动触发 |
+| **noVNC 远程浏览器** | `http://192.168.2.250:6080/vnc.html?autoconnect=true&resize=scale` | 需要人工操作浏览器或重新扫码登录抖音时使用 |
+
+---
+
+## 核心特性
+
+- **V2 双层量化模型**：将「慢变量大周期水位（60%）」与「快变量短期交易拥挤（40% 经水位门控）」解耦，彻底修复旧版“牛市启动误喊逃顶”和“跨年慢牛高位钝化”问题。
+- **7 大数据源全自动同步**：沪深300、中证全指、上证指数（腾讯增量源防东财限流）、融资融券（仅取多头融资）、沪深300历史市盈率（含滚动 PE 与中位数 PE，保留日频历史）、中国 10 年期国债收益率（ERP 基础）以及抖音「a 股」关键词综合指数。
+- **防未来函数 & 防踩坑设计**：两融与抖音数据严格执行 `T+1` 滞后对齐；仅对辅助低频序列执行 `ffill(limit=5)`；`robust_rolling_z` 在 `MAD <= 1e-9` 时返回 `NaN` 触发动态剔除。
+- **丝滑的抖音登录态维护**：Playwright 持久化浏览器 Profile，空闲内存仅约 85 MiB（Chromium 用完即销毁）；登录态失效时自动截取二维码并通过自建 QQ 机器人以 `media_base64` 直接私聊发图，扫码后自动续跑。
+- **Git 驱动零运维发布**：容器每日工作日 `20:30`（Asia/Shanghai）更新数据并通过质量门禁校验后自动 `git push`，触发 Vercel 自动重新部署，无需维护公网 API 服务器。
+- **现代化金融终端 UI**：深浅双色自适应、ECharts 5 Canvas 高性能缩放、LTTB 降采样保尖顶、双层多因子归因拆解与 `Macro / Micro / Gate` 实时状态条、历史牛市一键跳转与 CSV 导出。
+
+---
+
+## 仓库目录结构
+
+```text
+stock_data/
+├── bullTopDashboard/              # 前端终端 (React 18 + TypeScript + Vite 5 + ECharts 5 + Tailwind)
+│   ├── public/data/data.json      # 生产构建使用的紧凑列式 JSON 数据集（5,339+ 条，43 列）
+│   ├── src/
+│   │   ├── components/            # K线/逃顶主图、双层因子拆解面板、情绪温度计、风险研判、关于弹窗等
+│   │   ├── config/indicators.ts   # 指标配置、V2 双层权重与风险阈值（单一真源）
+│   │   ├── types/market.ts        # 市场数据点与配置 TypeScript 类型定义
+│   │   ├── utils/                 # UTC 无偏移解析、LTTB 降采样、周期聚合、CSV 导出与单元测试
+│   │   └── services/dataService.ts
+│   └── update-data.js             # 构建前置脚本（拉取旧 :3001 失败时自动回退本地 data.json）
+│
+├── bullTopServer/                 # 数据采集、V2 指数计算引擎与兼容 API
+│   ├── complete_bull_top_escape_calculator.py   # V2 双层算法与 7 大数据源采集一体化脚本
+│   ├── data/                      # 7 份原始数据源 CSV + 计算输出 逃顶指数.csv
+│   └── serverHttps.js             # 历史保留的 Node.js Express HTTPS CSV 服务（生产已切静态 JSON）
+│
+├── automation/                    # Docker 化自动更新服务（部署在 pve ubuntu: 192.168.2.250）
+│   ├── app/
+│   │   ├── config.py              # 环境变量配置
+│   │   ├── douyin_sync.py         # Playwright 抖音扫码检测、二维码裁剪、弹窗关闭与指数扫描
+│   │   ├── main.py                # FastAPI 控制台 + APScheduler 工作日定时调度
+│   │   ├── notifier.py            # 自建 QQ 机器人推送客户端（支持 media_base64 直传）
+│   │   └── pipeline.py            # 单飞锁流水线、紧凑 JSON 转换、数据质量门禁与 Git 自动推送
+│   ├── tests/test_automation.py   # 自动化模块、MAD=0 保护与历史回测基线 pytest 用例
+│   ├── Dockerfile / entrypoint.sh / docker-compose.yml / deploy.sh
+│   └── README.md                  # 控制台与 API 简明说明
+│
+├── docs/
+│   └── ARCHITECTURE_AND_ALGORITHM.md   # 详尽技术文档：系统架构、V2 数学公式、43 列契约与接手排障手册
+└── README.md
+```
+
+---
+
+## 快速开始
+
+### 1. 前端开发与构建
+
+```bash
+cd bullTopDashboard
+npm install
+npm run dev       # 本地开发预览
+npm run test      # 运行 Vitest 单元测试
+npx tsc --noEmit  # TypeScript 类型检查
+npm run build     # 生成 dist/ 生产产物
+```
+
+### 2. 本地重算 V2 逃顶指数
+
+推荐使用 `uv`（无需手动管理虚拟环境）：
+
+```bash
+cd bullTopServer
+# 基于现有 CSV 重算（不覆盖已补全的日频 PE）
+uv run --with akshare --with pandas --with numpy python complete_bull_top_escape_calculator.py --skip-fetch
+
+# 联网增量拉取最新行情、两融、PE 与国债收益率并重算
+uv run --with akshare --with pandas --with numpy python complete_bull_top_escape_calculator.py --force-refresh
+```
+
+### 3. 运行自动化与算法回归测试
+
+```bash
+# 在 stock_data 根目录执行
+uv run --with pytest --with httpx --with pandas --with numpy --with fastapi --with apscheduler --with playwright pytest automation/tests/test_automation.py -v
+```
+
+### 4. 服务器一键部署（`pve ubuntu`）
+
+```bash
+cd /home/cuicui/bull-top-index/automation
+bash deploy.sh
+```
+
+> 详细部署说明与接口参数见 [automation/README.md](automation/README.md)。
+
+---
+
+## 风险分级参考
+
+| 分数区间 | 等级 | 含义 |
+| --- | --- | --- |
+| `>= 85` | **极度警戒** | 历史前约 2.1% 极端大顶区间，多因子共振过热 |
+| `75 – 84` | **强警戒** | 历史前约 7.9% 高风险区间，建议控制回撤、分批兑现 |
+| `60 – 74` | **警惕** | 大周期与情绪升温，保持中性偏谨慎 |
+| `35 – 59` | **相对安全** | 市场处于正常区间，系统性顶部风险较低 |
+| `< 35` | **极低风险** | 情绪冰冷或低估值区间，逆向布局窗口 |
+
+---
+
+## 文档导航
+
+- 📘 **[系统架构、V2 算法详解与维护接手手册](docs/ARCHITECTURE_AND_ALGORITHM.md)** — 一年后回来维护项目请优先看这份文档（含完整 Mermaid 架构图、7 大数据源、V2 数学公式与代码映射、43 列数据契约、2005–2026 回测基线及排障速查）。
+- 🐳 **[自动更新服务 README](automation/README.md)** — Docker 部署、控制台入口与 API 文档。
+
+---
+
+## 注意事项
+
+- 本仓库根路径为 `stock_data/`（对应 GitHub `cuicui-V5/bull_top_index_Dashboard`，分支 `master`）。若外层父目录存在其他仓库，请务必在 `stock_data/` 内执行 Git 操作。
+- 本项目所有数据来源于公开网络，指标与分级仅用于量化研究与个人学习交流，不构成任何投资建议。
