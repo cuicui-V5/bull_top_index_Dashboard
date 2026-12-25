@@ -80,7 +80,7 @@ def get_margin_data():
 
 
 def get_pe_data():
-    """获取沪深300历史市盈率数据"""
+    """获取沪深300历史市盈率数据（保留已有日频历史并合并最新记录）"""
     if not AKSHARE_AVAILABLE:
         log_message("akshare不可用，跳过市盈率数据获取", "WARNING")
         return False
@@ -93,6 +93,29 @@ def get_pe_data():
             return False
 
         file_path = DEFAULT_FILES["pe"]
+        if check_file_exists(file_path):
+            try:
+                old_pe = pd.read_csv(file_path, encoding="utf-8-sig")
+                if "日期" in old_pe.columns and "日期" in df_pe.columns:
+                    old_pe["日期"] = old_pe["日期"].astype(str).str.strip()
+                    df_pe["日期"] = df_pe["日期"].astype(str).str.strip()
+                    # Only append/update dates newer than existing last date, or fill gaps
+                    existing_dates = set(old_pe["日期"])
+                    new_rows = df_pe[~df_pe["日期"].isin(existing_dates)]
+                    if len(new_rows) > 0:
+                        df_pe = (
+                            pd.concat([old_pe, new_rows], ignore_index=True)
+                            .sort_values("日期")
+                            .reset_index(drop=True)
+                        )
+                    else:
+                        df_pe = old_pe
+                    log_message(
+                        f"合并已有日频PE历史，新增 {len(new_rows)} 条记录（总计{len(df_pe)}条）"
+                    )
+            except Exception as merge_err:
+                log_message(f"合并旧PE数据失败，直接使用新数据: {merge_err}", "WARNING")
+
         df_pe.to_csv(file_path, index=False, encoding="utf-8-sig")
         log_message(f"沪深300历史市盈率数据已保存至 {file_path} (共{len(df_pe)}条记录)")
         return True
@@ -101,22 +124,95 @@ def get_pe_data():
         return False
 
 
+def _normalize_tx_index_df(tx_df):
+    """将 ak.index_zh_daily_tx 返回的 DataFrame 转换为与历史 CSV 完全一致的列与单位"""
+    df = tx_df.copy()
+    df["date"] = df["date"].astype(str).str.strip()
+    df = df.sort_values("date").reset_index(drop=True)
+    prev_close = df["close"].shift(1)
+    out = pd.DataFrame(
+        {
+            "日期": df["date"],
+            "开盘": df["open"].round(2),
+            "收盘": df["close"].round(2),
+            "最高": df["high"].round(2),
+            "最低": df["low"].round(2),
+            "成交量": (df["volume"] / 100.0).round().astype("int64"),
+            "成交额": df["amount"].round(1),
+            "振幅": (((df["high"] - df["low"]) / prev_close) * 100.0)
+            .fillna(0.0)
+            .round(2),
+            "涨跌幅": (((df["close"] - prev_close) / prev_close) * 100.0)
+            .fillna(0.0)
+            .round(2),
+            "涨跌额": (df["close"] - prev_close).fillna(0.0).round(2),
+            "换手率": (df["turnover"] * 100.0).round(2),
+        }
+    )
+    return out
+
+
 def get_index_data(symbol, name, file_key):
-    """获取指定指数的历史行情数据"""
+    """获取指定指数的历史行情数据（优先腾讯源增量更新，避开东财限流）"""
     if not AKSHARE_AVAILABLE:
         log_message(f"akshare不可用，跳过{name}数据获取", "WARNING")
         return False
 
+    file_path = DEFAULT_FILES[file_key]
     log_message(f"正在获取{name}({symbol})历史行情数据...")
+
+    # 1. Prefer Tencent daily source (fast, reliable, no eastmoney push2 rate limit)
+    tx_fn = getattr(ak, "index_zh_daily_tx", None)
+    if tx_fn is not None:
+        try:
+            tx_symbol = f"sh{symbol}" if not symbol.startswith(("sh", "sz")) else symbol
+            old_df = None
+            start_date = "20050101"
+            if check_file_exists(file_path):
+                old_df = pd.read_csv(file_path, encoding="utf-8-sig")
+                old_df["日期"] = old_df["日期"].astype(str).str.strip()
+                last_dt = pd.to_datetime(old_df["日期"].max())
+                start_date = (last_dt - pd.Timedelta(days=15)).strftime("%Y%m%d")
+
+            end_date = time.strftime("%Y%m%d")
+            tx_raw = tx_fn(symbol=tx_symbol, start_date=start_date, end_date=end_date)
+            if not tx_raw.empty:
+                tx_norm = _normalize_tx_index_df(tx_raw)
+                if old_df is not None and len(old_df) > 0:
+                    last_existing = old_df["日期"].max()
+                    new_rows = tx_norm[tx_norm["日期"] > last_existing]
+                    merged = (
+                        pd.concat([old_df, new_rows], ignore_index=True)
+                        .sort_values("日期")
+                        .reset_index(drop=True)
+                    )
+                    log_message(
+                        f"{name}已通过腾讯源增量更新：新增 {len(new_rows)} 条（总计{len(merged)}条，最新 {merged['日期'].iloc[-1]}）"
+                    )
+                else:
+                    merged = tx_norm
+                    log_message(
+                        f"{name}已通过腾讯源全量获取：{len(merged)} 条（最新 {merged['日期'].iloc[-1]}）"
+                    )
+                merged.to_csv(file_path, index=False, encoding="utf-8-sig")
+                return True
+        except Exception as tx_err:
+            log_message(f"腾讯源获取{name}失败，尝试东财备用源: {tx_err}", "WARNING")
+
+    # 2. Fallback to EastMoney
     try:
-        df_index = ak.index_zh_a_hist(
+        fetch_fn = getattr(ak, "index_zh_hist_em", None) or getattr(
+            ak, "index_zh_a_hist", None
+        )
+        if fetch_fn is None:
+            raise RuntimeError("当前 akshare 版本缺少 index_zh_hist_em / index_zh_a_hist")
+        df_index = fetch_fn(
             symbol=symbol, period="daily", start_date="19700101", end_date="22220101"
         )
         if df_index.empty:
             log_message(f"{name}数据为空", "ERROR")
             return False
 
-        file_path = DEFAULT_FILES[file_key]
         df_index.to_csv(file_path, index=False, encoding="utf-8-sig")
         log_message(f"{name}历史数据已保存至 {file_path} (共{len(df_index)}条记录)")
         return True
