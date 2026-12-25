@@ -1,76 +1,74 @@
-// 构建前数据更新脚本
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// 构建前数据更新脚本（紧凑 JSON 输出，显著降低首屏传输体积）
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-// 获取当前文件的目录
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// API 端点
-const API_URL = 'https://chuanjiabao.cuijunyu.win:3001/api/data';
+const API_URL = process.env.API_URL || "https://chuanjiabao.cuijunyu.win:3001/api/data";
+const LOCAL_DATA_PATH = path.join(__dirname, "public", "data", "data.json");
 
-// 本地数据文件路径
-const LOCAL_DATA_PATH = path.join(__dirname, 'public', 'data', 'data.json');
+function saveCompactJson(data) {
+    const publicDataDir = path.dirname(LOCAL_DATA_PATH);
+    if (!fs.existsSync(publicDataDir)) {
+        fs.mkdirSync(publicDataDir, { recursive: true });
+    }
+    const jsonData = JSON.stringify(data);
+    fs.writeFileSync(LOCAL_DATA_PATH, jsonData, "utf8");
+    const sizeMB = (Buffer.byteLength(jsonData, "utf8") / (1024 * 1024)).toFixed(2);
+    console.log(`数据已紧凑保存至: ${LOCAL_DATA_PATH} (${sizeMB} MB)`);
+}
 
-// 更新本地数据的函数
+async function compactExistingLocal() {
+    if (!fs.existsSync(LOCAL_DATA_PATH)) {
+        throw new Error(`本地数据文件不存在: ${LOCAL_DATA_PATH}`);
+    }
+    const before = fs.statSync(LOCAL_DATA_PATH).size;
+    const raw = JSON.parse(fs.readFileSync(LOCAL_DATA_PATH, "utf8"));
+    saveCompactJson(raw);
+    const after = fs.statSync(LOCAL_DATA_PATH).size;
+    console.log(
+        `压缩完成: ${(before / 1024 / 1024).toFixed(2)} MB -> ${(after / 1024 / 1024).toFixed(2)} MB (减少 ${(((before - after) / before) * 100).toFixed(1)}%)`,
+    );
+}
+
 async function updateLocalData() {
-    console.log('开始更新本地数据...');
-    
+    console.log("开始更新本地数据...");
     try {
-        // 请求 API 数据
         console.log(`正在从 ${API_URL} 获取数据...`);
-        const response = await fetch(API_URL);
-        
+        const response = await fetch(API_URL, { signal: AbortSignal.timeout(15000) });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
-        
         const data = await response.json();
-        
-        if (!data || !data.columns || !data.data) {
-            throw new Error('API 返回数据格式错误');
+        if (!data || !Array.isArray(data.columns) || !Array.isArray(data.data)) {
+            throw new Error("API 返回数据格式错误");
         }
-        
         console.log(`获取到 ${data.data.length} 条数据记录`);
-        
-        // 确保目录存在
-        const publicDataDir = path.dirname(LOCAL_DATA_PATH);
-        
-        if (!fs.existsSync(publicDataDir)) {
-            fs.mkdirSync(publicDataDir, { recursive: true });
-        }
-        
-        // 保存数据
-        const jsonData = JSON.stringify(data, null, 2);
-        
-        fs.writeFileSync(LOCAL_DATA_PATH, jsonData, 'utf8');
-        console.log(`数据已保存到: ${LOCAL_DATA_PATH}`);
-        
-        console.log('本地数据更新完成！');
+        saveCompactJson(data);
         return true;
-        
     } catch (error) {
-        console.error('更新本地数据失败:', error.message);
-        
-        // 检查本地文件是否存在
+        console.error("更新本地数据失败:", error.message);
         if (fs.existsSync(LOCAL_DATA_PATH)) {
-            console.log('使用现有的本地数据继续构建...');
+            console.log("使用现有的本地数据继续构建...");
             return true;
         }
-        
-        console.error('没有可用的本地数据，构建可能失败');
+        console.error("没有可用的本地数据，构建可能失败");
         return false;
     }
 }
 
-// 主函数
 async function main() {
-    const success = await updateLocalData();
-    if (!success) {
-        process.exit(1);
+    if (process.argv.includes("--compact-local")) {
+        await compactExistingLocal();
+        return;
     }
+    const ok = await updateLocalData();
+    if (!ok) process.exit(1);
 }
 
-// 运行主函数
-main().catch(console.error);
+main().catch(err => {
+    console.error(err);
+    process.exit(1);
+});

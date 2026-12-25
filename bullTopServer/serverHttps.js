@@ -1,188 +1,225 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const http = require("http");
+const https = require("https");
+const crypto = require("crypto");
 const csv = require("csv-parser");
-const cors = require("cors"); // 导入 cors 库
-const https = require("https"); // ✅ 导入 Node.js 的 https 模块
+const cors = require("cors");
+const compression = require("compression");
 
 const app = express();
+const port = Number(process.env.PORT || 3001);
+const csvFilePath = process.env.CSV_PATH
+    ? path.resolve(process.env.CSV_PATH)
+    : path.join(__dirname, "data", "逃顶指数.csv");
 
-// 访问计数器
+const sslKeyPath = process.env.SSL_KEY_PATH || "/root/ygkkkca/private.key";
+const sslCertPath = process.env.SSL_CERT_PATH || "/root/ygkkkca/cert.crt";
+
 let accessCount = 0;
 const startTime = new Date();
 
-// 获取客户端IP地址的函数
-function getClientIP(req) {
-    return (
-        req.headers['x-forwarded-for'] ||
-        req.headers['x-real-ip'] ||
-        req.headers['x-client-ip'] ||
-        req.connection.remoteAddress ||
-        req.socket.remoteAddress ||
-        req.connection.socket.remoteAddress ||
-        '未知IP'
-    ).split(',')[0].trim();
-}
-
-// 格式化时间的函数
-function formatTime(date) {
-    return date.toLocaleString('zh-CN', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    });
-}
-
-// 访问日志中间件
-function accessLogger(req, res, next) {
-    const clientIP = getClientIP(req);
-    const timestamp = formatTime(new Date());
-    const method = req.method;
-    const url = req.originalUrl;
-    const userAgent = req.headers['user-agent'] || '未知';
-    
-    accessCount++;
-    
-    // 输出详细的访问日志
-    console.log(`🌐 [${timestamp}] API访问 #${accessCount}`);
-    console.log(`   IP地址: ${clientIP}`);
-    console.log(`   请求: ${method} ${url}`);
-    console.log(`   用户代理: ${userAgent.substring(0, 80)}${userAgent.length > 80 ? '...' : ''}`);
-    console.log(`   总访问次数: ${accessCount} (启动时间: ${formatTime(startTime)})`);
-    console.log(`   ${'='.repeat(50)}`);
-    
-    // 记录请求开始时间
-    req.startTime = Date.now();
-    
-    // 监听响应完成
-    res.on('finish', () => {
-        const responseTime = Date.now() - req.startTime;
-        const statusCode = res.statusCode;
-        console.log(`✅ [${formatTime(new Date())}] 响应完成 - 状态码: ${statusCode}, 耗时: ${responseTime}ms`);
-        console.log(`   ${'-'.repeat(30)}`);
-    });
-    
-    next();
-}
-// const port = 3000; // 原始 HTTP 端口
-const httpsPort = 3001; // ✅ 定义 HTTPS 端口，通常是 443，但开发环境可以使用其他端口如 3001
-
-// 使用 cors 中间件，允许所有来源的跨域请求
-app.use(cors());
-
-// 应用访问日志中间件
-app.use(accessLogger);
-
-// 定义 CSV 文件路径
-const csvFilePath = path.join(__dirname, "data", "逃顶指数.csv");
-
-// 创建一个变量来存储缓存的数据
-let cachedData = null;
-
-// ✅ 配置 HTTPS 选项
-const httpsOptions = {
-    key: fs.readFileSync("/root/ygkkkca/private.key"), // 读取私钥文件
-    cert: fs.readFileSync("/root/ygkkkca/cert.crt"), // 读取证书文件
+// Pre-serialized cache state
+let cache = {
+    count: 0,
+    payloadBuffer: null,
+    etag: null,
+    updatedAt: null,
 };
 
-// 异步读取 CSV 文件并将其转换为 JSON 数组
-async function getCsvDataAsJson() {
-    const results = [];
-    return new Promise((resolve, reject) => {
-        fs.createReadStream(csvFilePath)
-            .pipe(csv())
-            .on("data", data => results.push(data))
-            .on("end", () => {
-                resolve(results);
-            })
-            .on("error", err => {
-                reject(err);
-            });
+function getClientIP(req) {
+    const raw =
+        req.headers["x-forwarded-for"] ||
+        req.headers["x-real-ip"] ||
+        req.socket.remoteAddress ||
+        "未知IP";
+    return String(raw).split(",")[0].trim();
+}
+
+function formatTime(date) {
+    return date.toLocaleString("zh-CN", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
     });
 }
 
-// 在服务器启动时预先加载并缓存数据
+// Enable gzip/brotli compression and CORS
+app.use(compression());
+app.use(
+    cors({
+        exposedHeaders: ["ETag"],
+    }),
+);
+
+// Concise structured access logger
+app.use((req, res, next) => {
+    accessCount++;
+    const reqStart = Date.now();
+    res.on("finish", () => {
+        const ms = Date.now() - reqStart;
+        console.log(
+            `[${formatTime(new Date())}] #${accessCount} ${getClientIP(req)} ${req.method} ${req.originalUrl} -> ${res.statusCode} (${ms}ms)`,
+        );
+    });
+    next();
+});
+
+function readCsvRows(filePath) {
+    return new Promise((resolve, reject) => {
+        const results = [];
+        fs.createReadStream(filePath)
+            .pipe(csv())
+            .on("data", row => results.push(row))
+            .on("end", () => resolve(results))
+            .on("error", reject);
+    });
+}
+
 async function loadDataAndCache() {
     try {
-        console.log("正在加载 CSV 数据并建立缓存...");
-        cachedData = await getCsvDataAsJson();
-        console.log(`数据加载完成，共 ${cachedData.length} 条记录。`);
+        console.log(`正在加载 CSV 数据并建立预序列化缓存: ${csvFilePath}`);
+        const rows = await readCsvRows(csvFilePath);
+        if (rows.length === 0) {
+            throw new Error("CSV 文件为空");
+        }
+
+        const columns = Object.keys(rows[0]).map(col =>
+            col.replace(/^\uFEFF/, "").trim(),
+        );
+        const rawKeys = Object.keys(rows[0]);
+        const data = rows.map(row => rawKeys.map(k => row[k]));
+
+        const payloadJson = JSON.stringify({
+            status: "success",
+            columns,
+            data,
+            count: rows.length,
+        });
+        const payloadBuffer = Buffer.from(payloadJson, "utf8");
+        const etag = `"${crypto.createHash("sha1").update(payloadBuffer).digest("hex").slice(0, 16)}"`;
+
+        cache = {
+            count: rows.length,
+            payloadBuffer,
+            etag,
+            updatedAt: new Date().toISOString(),
+        };
+
+        console.log(
+            `缓存构建完成：${rows.length} 条记录，原始 ${(payloadBuffer.length / 1024 / 1024).toFixed(2)} MB，ETag=${etag}`,
+        );
     } catch (error) {
-        console.error("加载 CSV 文件失败:", error);
-        // 如果加载失败，将缓存设为 null，API 将返回错误
-        cachedData = null;
+        console.error("加载 CSV 文件失败:", error.message);
     }
 }
 
-// 定义一个 GET API 路由
-app.get("/api/data", (req, res) => {
-    // 检查缓存是否存在
-    if (cachedData && cachedData.length > 0) {
-        // 转换为列式存储格式
-        const columns = Object.keys(cachedData[0]);
-        const data = cachedData.map(row => columns.map(col => row[col]));
-        
-        // 如果缓存存在，直接返回缓存的数据
-        res.json({
-            status: "success",
-            columns: columns,
-            data: data,
-            count: cachedData.length,
+// Watch CSV changes for hot reload without restarting server
+let watchTimer = null;
+function watchCsvFile() {
+    const dir = path.dirname(csvFilePath);
+    const filename = path.basename(csvFilePath);
+    if (!fs.existsSync(dir)) return;
+
+    try {
+        fs.watch(dir, (_eventType, changed) => {
+            if (changed && changed !== filename) return;
+            clearTimeout(watchTimer);
+            watchTimer = setTimeout(() => {
+                console.log("检测到 CSV 文件变更，正在热重载缓存...");
+                void loadDataAndCache();
+            }, 600);
         });
-    } else {
-        // 如果缓存不存在，说明服务器启动时加载失败
-        res.status(500).json({
+        console.log(`已开启 CSV 文件热重载监听: ${csvFilePath}`);
+    } catch (err) {
+        console.warn("无法开启文件监听:", err.message);
+    }
+}
+
+app.get("/api/data", (req, res) => {
+    if (!cache.payloadBuffer || !cache.etag) {
+        return res.status(503).json({
             status: "error",
-            message: "服务器未能成功加载数据，请稍后重试或检查CSV文件",
+            message: "服务器数据尚未就绪，请稍后重试",
         });
     }
+
+    res.setHeader("ETag", cache.etag);
+    res.setHeader("Cache-Control", "public, max-age=60, must-revalidate");
+
+    if (req.headers["if-none-match"] === cache.etag) {
+        return res.status(304).end();
+    }
+
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.send(cache.payloadBuffer);
 });
 
-// 添加服务器统计信息接口
-app.get("/api/stats", (req, res) => {
-    const uptime = Date.now() - startTime;
-    const uptimeHours = Math.floor(uptime / (1000 * 60 * 60));
-    const uptimeMinutes = Math.floor((uptime % (1000 * 60 * 60)) / (1000 * 60));
-    const uptimeSeconds = Math.floor((uptime % (1000 * 60)) / 1000);
-    
+app.get("/api/stats", (_req, res) => {
+    const uptimeMs = Date.now() - startTime.getTime();
+    const hours = Math.floor(uptimeMs / 3_600_000);
+    const minutes = Math.floor((uptimeMs % 3_600_000) / 60_000);
+    const seconds = Math.floor((uptimeMs % 60_000) / 1000);
+
     res.json({
         status: "success",
         stats: {
             totalAccess: accessCount,
             startTime: formatTime(startTime),
-            uptime: `${uptimeHours}小时${uptimeMinutes}分${uptimeSeconds}秒`,
+            uptime: `${hours}小时${minutes}分${seconds}秒`,
             serverTime: formatTime(new Date()),
-            cachedDataCount: cachedData ? cachedData.length : 0,
-            cachedDataAvailable: !!cachedData && cachedData.length > 0
-        }
+            cachedDataCount: cache.count,
+            cachedDataUpdatedAt: cache.updatedAt,
+            cachedDataAvailable: cache.count > 0,
+            etag: cache.etag,
+        },
     });
 });
 
-// 添加健康检查接口
-app.get("/health", (req, res) => {
+app.get("/health", (_req, res) => {
     res.json({
-        status: "healthy",
+        status: cache.count > 0 ? "healthy" : "degraded",
         timestamp: new Date().toISOString(),
-        uptime: Date.now() - startTime,
-        accessCount: accessCount,
-        dataCached: !!cachedData
+        uptimeMs: Date.now() - startTime.getTime(),
+        accessCount,
+        dataCached: cache.count > 0,
+        cachedCount: cache.count,
     });
 });
 
-// 启动服务器，并在启动前加载数据
+function createServer() {
+    const forceHttps = process.env.USE_HTTPS === "true";
+    const forceHttp = process.env.USE_HTTPS === "false";
+    const hasCerts = fs.existsSync(sslKeyPath) && fs.existsSync(sslCertPath);
+
+    if (!forceHttp && (forceHttps || hasCerts)) {
+        const httpsOptions = {
+            key: fs.readFileSync(sslKeyPath),
+            cert: fs.readFileSync(sslCertPath),
+        };
+        return {
+            protocol: "https",
+            server: https.createServer(httpsOptions, app),
+        };
+    }
+
+    return {
+        protocol: "http",
+        server: http.createServer(app),
+    };
+}
+
 loadDataAndCache().then(() => {
-    // ✅ 使用 https.createServer 替代 app.listen
-    https.createServer(httpsOptions, app).listen(httpsPort, () => {
-        console.log(`🚀 HTTPS 服务器启动成功！`);
-        console.log(`📡 服务器地址: https://localhost:${httpsPort}`);
-        console.log(`📊 数据API: https://localhost:${httpsPort}/api/data`);
-        console.log(`📈 统计信息: https://localhost:${httpsPort}/api/stats`);
-        console.log(`💚 健康检查: https://localhost:${httpsPort}/health`);
-        console.log(`📝 启动时间: ${formatTime(startTime)}`);
-        console.log(`🔧 访问日志已启用，将显示详细的访问信息`);
-        console.log(`${'='.repeat(60)}`);
+    watchCsvFile();
+    const { protocol, server } = createServer();
+    server.listen(port, () => {
+        console.log(`🚀 ${protocol.toUpperCase()} 服务器已启动`);
+        console.log(`📡 数据 API: ${protocol}://localhost:${port}/api/data`);
+        console.log(`💚 健康检查: ${protocol}://localhost:${port}/health`);
+        console.log(`📈 统计信息: ${protocol}://localhost:${port}/api/stats`);
     });
 });
