@@ -27,7 +27,7 @@ flowchart LR
             CALC["V2 Python 计算器\ncomplete_bull_top_escape_calculator.py"]
             GATE["数据质量门禁\ncsv_to_compact_json + validate_dataset"]
         end
-        VOL["宿主机持久化卷\n~/bull-top-data/{browser-profile,state}\n~/bull-top-index (/repo)"]
+        VOL["宿主机持久化卷\n~/bull-top-data/{browser-profile,state}\n~/bull-top-index (/workspace/repo)"]
         QQ["自建 QQ 机器人\n~/qqBot (:8090 POST /api/push)"]
     end
 
@@ -60,7 +60,7 @@ flowchart LR
 | 组件 | 位置 / 端口 | 职责与说明 |
 | --- | --- | --- |
 | 代码仓库（本地） | `d:\myProject\股市逃顶\stock_data` | **独立 Git 仓库根目录**，远程 `cuicui-V5/bull_top_index_Dashboard` (`master`) |
-| 代码仓库（服务器） | `/home/cuicui/bull-top-index` | 挂载至容器内 `/repo`；容器内改动会直接写回宿主机仓库并提交推送 |
+| 代码仓库（服务器） | `/home/cuicui/bull-top-index` | 挂载至容器内 `/workspace/repo`；容器内改动会直接写回宿主机仓库并提交推送 |
 | 持久化状态卷 | `/home/cuicui/bull-top-data/browser-profile` | 抖音 Chromium 持久化登录态（Cookie / LocalStorage / IndexedDB） |
 | 运行状态与截图 | `/home/cuicui/bull-top-data/state` | `status.json`、`qr.png`（待扫码裁剪图）、`last_scrape.png`（最近抓取快照） |
 | SSH Git 密钥 | 宿主机 `~/.ssh/` → 容器 `/ssh_mount` | `entrypoint.sh` 启动时复制到 `/tmp/ssh` 并 `chmod 600`，配置 `GIT_SSH_COMMAND` |
@@ -308,6 +308,7 @@ cd /home/cuicui/bull-top-index/automation && bash deploy.sh
 | `git status` 出现奇怪的 `video_ai_rename` 文件 | 在外层父目录 `D:\myProject` 误执行了 git 命令 | 所有 git 命令必须先 `cd "d:\myProject\股市逃顶\stock_data"` |
 | `.sh` 脚本在 Linux 下报 `\r: command not found` | Windows 编辑器将 LF 改为了 CRLF | 将 `automation/*.sh` 转回 LF 行尾后再提交推送 |
 | `POST /api/run` 明明传了 `?dry_run=true` 却真跑了 | 接口接收的是 JSON Body 而非 Query String | 务必使用 `-H "Content-Type: application/json" -d '{"dry_run": true}'` |
+| 宿主机 `git pull` 报 `.git/objects` 权限不足 | 容器以 `root` 身份自动 commit，写入了 root 属主的 Git 对象文件 | 先执行 `docker exec bull-top-updater chown -R 1000:1000 /workspace/repo/.git /workspace/repo/bullTopServer/data /workspace/repo/bullTopDashboard/public/data/data.json`，再在宿主机 `git pull --rebase` |
 
 ### 6.3 改动算法或前端后的标准验收清单
 
