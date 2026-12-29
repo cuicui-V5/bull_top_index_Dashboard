@@ -213,6 +213,58 @@ def test_qq_notifier_login_required_sends_media_base64(tmp_path: Path):
     assert b64_val.startswith("data:image/png;base64,")
     assert base64.b64decode(b64_val.split(",", 1)[1]) == fake_png
     assert "media_url" not in captured[0]
+    assert captured[0]["markdown"] is True
+    assert "**控制台**" in captured[0]["content"]
+
+
+def test_qq_notifier_markdown_flag_and_daily_summary(tmp_path: Path):
+    settings = _make_settings(tmp_path)
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"success": True})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    notifier = QQNotifier(settings, client=client)
+
+    # Default omits markdown key (lets server auto-detect)
+    notifier.send(title="自动检测", content="普通文本")
+    assert "markdown" not in captured[0]
+
+    # Explicit False sends markdown=False
+    notifier.send(title="纯文本", content="内容", markdown=False)
+    assert captured[1]["markdown"] is False
+
+    # Daily summary sends markdown=True with V2 dual-layer fields
+    notifier.notify_daily_summary(
+        {
+            "latest_date": "2026-12-25",
+            "escape_index": 28.8,
+            "escape_level": "相对安全",
+            "shanghai_close": 3557.74,
+            "hs300_close": 3902.84,
+            "hs300_pe_ttm": 12.66,
+            "erp_pct": 6.35,
+            "csi_turnover_amt": 1.18e12,
+            "margin_total": 21845.35,
+            "douyin_search": 98777,
+            "douyin_latest_date": "2026-12-24",
+            "douyin_status": "ok",
+            "macro_score": 52.74,
+            "micro_z": -0.80,
+            "dir_gate": 0.0,
+            "git_status": "已推送 (master)",
+        }
+    )
+    assert captured[2]["markdown"] is True
+    md = captured[2]["content"]
+    assert "**双层拆解**" in md
+    assert "52.7" in md
+    assert "-0.80σ" in md
+    assert "ERP **6.35%**" in md
+    assert "融资余额 **2.18 万亿**" in md
+    assert "***" in md
 
 
 def test_robust_rolling_z_returns_nan_when_mad_zero():

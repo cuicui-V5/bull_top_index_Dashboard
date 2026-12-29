@@ -156,12 +156,14 @@ def test_push() -> dict:
     res = notifier.send(
         title="逃顶指数服务连通测试",
         content=(
-            f"pve ubuntu Docker 自动化服务已就绪。\n"
-            f"控制台: {settings.console_url}\n"
-            f"noVNC: {settings.novnc_url}\n"
-            f"定时策略: {settings.cron_expression} (Asia/Shanghai)"
+            "> pve ubuntu Docker 自动化服务已就绪。\n\n"
+            f"- **控制台**: [{settings.console_url}]({settings.console_url})\n"
+            f"- **noVNC**: [{settings.novnc_url}]({settings.novnc_url})\n"
+            f"- **定时策略**: {settings.cron_expression} (Asia/Shanghai)\n"
+            "- **在线看板**: [bull-top-index.cuijunyu.win](https://bull-top-index.cuijunyu.win)"
         ),
         level="info",
+        markdown=True,
     )
     if not res.get("success"):
         raise HTTPException(status_code=502, detail=res.get("detail", "推送失败"))

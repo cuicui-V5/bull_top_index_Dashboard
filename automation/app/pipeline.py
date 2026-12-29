@@ -89,9 +89,13 @@ def extract_latest_summary(payload: dict[str, Any]) -> dict[str, Any]:
         "hs300_close": _to_float(get("hs300_close")),
         "shanghai_close": _to_float(get("shanghai_close")),
         "hs300_pe_ttm": _to_float(get("hs300_pe_ttm")),
+        "erp_pct": _to_float(get("erp_pct")),
         "csi_turnover_amt": _to_float(get("csi_turnover_amt")),
         "margin_total": _to_float(get("margin_total")),
         "douyin_search": _to_float(get("douyin_search")),
+        "macro_score": _to_float(get("macro_score")),
+        "micro_z": _to_float(get("micro_z")),
+        "dir_gate": _to_float(get("dir_gate")),
     }
 
 
